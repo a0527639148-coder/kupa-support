@@ -1,16 +1,19 @@
 {
-  "name": "kupa-support-receipts",
+  "name": "support",
   "version": "1.0.0",
   "scripts": {
-    "test": "node test.mjs && node ui.test.mjs"
+    "test": "node test.mjs && node ui.test.mjs && node smoke.mjs && node proxy.test.mjs",
+    "build": "node build.mjs"
   },
-  "type": "commonjs",
+  "type": "module",
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
     "fflate": "^0.8.4"
   },
-  "private": true,
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
+    "esbuild": "^0.28.2",
     "jsdom": "^31.3.0"
-  }
+  },
+  "private": true
 }
