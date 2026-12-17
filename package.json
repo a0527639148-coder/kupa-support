@@ -1,0 +1,16 @@
+{
+  "name": "kupa-support-receipts",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node test.mjs && node ui.test.mjs"
+  },
+  "type": "commonjs",
+  "dependencies": {
+    "fflate": "^0.8.4"
+  },
+  "private": true,
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "jsdom": "^31.3.0"
+  }
+}
