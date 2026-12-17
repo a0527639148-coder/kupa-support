@@ -1,7 +1,8 @@
 import { mountBartler } from "./bartler.mjs";
 import { createClient } from "@supabase/supabase-js";
-const client = createClient(location.origin + "/api", "local-proxy", {
-  auth: { storage: sessionStorage, detectSessionInUrl: true },
+const base = location.pathname.startsWith("/support/") ? "/support/" : "/";
+const client = createClient(location.origin + base + "api", "local-proxy", {
+  auth: { storage: sessionStorage, storageKey:"kupa-support-session", detectSessionInUrl: false },
 });
 const root = document.querySelector("article"),
   notice = document.querySelector("#notice");
@@ -73,7 +74,7 @@ function login() {
   f.onsubmit = (e) => {
     e.preventDefault();
     run(async () => {
-      const res = await fetch("/api/functions/v1/kupa-login", {
+      const res = await fetch(base + "api/functions/v1/kupa-login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -101,13 +102,13 @@ async function start() {
   client.auth.onAuthStateChange((event) => {
     if (event === "SIGNED_OUT") {
       root.replaceChildren();
-      location.replace("/");
+      location.replace(base);
     }
   });
   action(document.querySelector("header"), "יציאה", async () => {
     root.replaceChildren();
     await client.auth.signOut({ scope: "local" });
-    location.replace("/");
+    location.replace(base);
   });
   root.replaceChildren();
   const { data: role, error } = await client.rpc("kupa_access");

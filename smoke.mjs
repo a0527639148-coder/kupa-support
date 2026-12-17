@@ -5,7 +5,7 @@ import { build } from "esbuild";
 await import("./build.mjs");
 const html = readFileSync("dist/index.html", "utf8");
 const { window } = new JSDOM(html, {
-  url: "https://example.org/",
+  url: "https://example.org/support/",
   runScripts: "outside-only",
 });
 Object.assign(window, {
@@ -45,7 +45,7 @@ const built = await build({
 });
 for (const role of ["office", "manager", "supplier"]) {
   const { window: w } = new JSDOM(html, {
-    url: "https://example.org/",
+    url: "https://example.org/support/",
     runScripts: "outside-only",
   });
   w.mock = {
