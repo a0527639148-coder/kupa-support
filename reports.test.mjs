@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {unzipSync,strFromU8} from "fflate";
+import {summarize,validId,fromResident,reportRows,xlsx} from "./reports.mjs";
+const d={approved:true,rows:[{first:"דוגמה",last:"א",uid:"a",type:"D",amount:100,club:"yes",id:"123456782"},{first:"בדיקה",last:"ב",type:"P",amount:80}],cards:{"40":2}};
+assert.equal(validId("123456782"),true);
+assert.deepEqual([summarize(d).digitalTotal,summarize(d).physicalTotal,summarize(d).cardTotal],[100,80,80]);
+assert.equal(reportRows("digital",d)[1][3],"123456782");
+assert.doesNotMatch(JSON.stringify(reportRows("cards",d)),/בדיקה|דוגמה|123456782/);
+assert.throws(()=>reportRows("digital",{...d,approved:false}));
+assert.throws(()=>reportRows("digital",{...d,rows:[{...d.rows[0],club:"no"}]}));
+const r=fromResident({key:"resident-1",first:"א",last:"ב",tel:"0500000010; 0500000020",id:"123456782"},"row-2");
+assert.equal(r.resident_key,"resident-1");assert.equal(r.uid,"row-2");assert.equal(r.phone,"");
+const zip=unzipSync(xlsx([["=1+1","0123",100]]));
+const xml=strFromU8(zip["xl/worksheets/sheet1.xml"]);
+assert.match(xml,/inlineStr/);assert.match(xml,/0123/);assert.doesNotMatch(xml,/<f>/);assert.match(xml,/<v>100<\/v>/);
+console.log("Resident linkage, route totals, restricted digital export, physical privacy and workbook encoding passed");
