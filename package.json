@@ -2,7 +2,7 @@
   "name": "support",
   "version": "1.0.0",
   "scripts": {
-    "test": "node test.mjs && node ui.test.mjs && node smoke.mjs && node proxy.test.mjs",
+    "test": "node reports.test.mjs && node test.mjs && node ui.test.mjs && node smoke.mjs && node proxy.test.mjs",
     "build": "node build.mjs"
   },
   "type": "module",
