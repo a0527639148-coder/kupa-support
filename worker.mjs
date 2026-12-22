@@ -6,6 +6,7 @@ const routes = new Set([
   "/auth/v1/user",
 
   "/rest/v1/rpc/kupa_access",
+  "/rest/v1/rpc/kupa_users_admin",
   "/rest/v1/rpc/foodSupport_api",
   "/rest/v1/rpc/bartler_month",
 ]);

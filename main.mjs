@@ -65,7 +65,7 @@ function login() {
   const password = field(f, "סיסמה אישית", "", "password");
   password.required = true;
   password.autocomplete = "current-password";
-  const details = el("details", null, f);
+  const details = el("details", null, f); details.hidden=true; user.addEventListener("input",()=>{details.hidden=user.value.trim()!=="ברטלר"});
   el("summary", "כניסה ראשונה", details);
   el(
     "small",
@@ -99,6 +99,40 @@ function login() {
     }, b);
   };
 }
+function gematriaCode(name) {
+ const letters="אבגדהוזחטיכלמנסעפצקרשת";
+ return [...name].map(ch=>{const i=letters.indexOf(({"ך":"כ","ם":"מ","ן":"נ","ף":"פ","ץ":"צ"})[ch]||ch);return i>=0?String(i%9+1):/\d/.test(ch)?ch:"";}).join("");
+}
+async function userAdmin() {
+ const call=async(op,record={})=>{const {data,error}=await client.rpc("kupa_users_admin",{p_operation:op,p_user:record});if(error)throw error;return data;};
+ const records=await call("list");
+ root.replaceChildren();
+ el("h1","ניהול משתמשים מרכזי — מנהל־על",root);
+ const nav=el("div",null,root);action(nav,"חזרה לניהול נתמכים",async()=>{location.href=base;});action(nav,"הדפסת דוח הרשאות",async()=>{window.print();});
+ const f=el("form",null,root);const heading=el("h2","הוספת משתמש",f);
+ const user=field(f,"שם משתמש");user.required=true;
+ const code=field(f,"קוד גימטרייה");code.required=true;code.inputMode="numeric";
+ const password=field(f,"סיסמה חדשה (השאר ריק אם לא משתנה)","","text");password.autocomplete="new-password";
+ const makeSelect=(label,choices)=>{const sel=el("select",null,el("label",label,f));for(const [v,t] of choices){const o=el("option",t,sel);o.value=v;}return sel;};
+ const mode=makeSelect("הרשאה כללית",[["office","עובד משרד"],["guest","אורח"],["none","ללא גישה"]]);
+ const clothing=makeSelect("מלבושי כבוד — חריגה",[["","כמו ההרשאה הכללית"],["worker","מוכר"],["manager","מנהל"],["super_admin","מנהל־על"]]);
+ const wine=makeSelect("מיץ ענבים — חריגה",[["","כמו ההרשאה הכללית"],["seller","מוכר"],["office","עובד משרד"]]);
+ const active=el("input",null,el("label","משתמש פעיל",f));active.type="checkbox";active.checked=true;
+ let editing=false;
+ const reset=()=>{f.reset();editing=false;user.readOnly=false;heading.textContent="הוספת משתמש";code.value="";password.value="";mode.value="office";active.checked=true;};
+ user.oninput=()=>{if(!editing)code.value=gematriaCode(user.value);};
+ action(f,"צור סיסמה חדשה",async()=>{const random=Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>x.toString(16).padStart(2,"0")).join("");password.value=(code.value||gematriaCode(user.value))+"-"+random;});
+ const save=el("button","שמירה",f);
+ action(f,"משתמש חדש",async()=>reset());
+ f.onsubmit=e=>{e.preventDefault();run(async()=>{await call("save",{username:user.value,user_code:code.value,default_access:mode.value,clothing_role:clothing.value,wine_role:wine.value,enabled:active.checked,password:password.value});if(password.value)alert("הסיסמה החדשה: "+password.value+" — שמור אותה למסירה למשתמש.");await userAdmin();},save);};
+ const body=table(root,["משתמש","קוד","תושבים","נתמכים","הגרלות","מיץ ענבים","מלבושי כבוד","פעיל","מנהל מערכת","פעולה"]);
+ for(const r of records){const row=body.insertRow();const label={office:"עובד משרד",guest:"אורח",none:"ללא גישה",worker:"מוכר",seller:"מוכר",manager:"מנהל",super_admin:"מנהל־על"};const common=label[r.default_access]||"ללא גישה";const clothingRole=r.clothing_role||(["יעקב","פרוש"].includes(r.username)?"super_admin":r.default_access==="office"?"manager":r.default_access);for(const v of [r.username,r.user_code||"—",common,common,common,label[r.wine_role]||common,label[clothingRole]||common,r.enabled?"כן":"לא",r.sudo?"SUDO":"—"])el("td",v,row);
+ const cell=el("td",null,row);
+ action(cell,"עריכה",async()=>{editing=true;heading.textContent="עריכת "+r.username;user.value=r.username;user.readOnly=true;code.value=r.user_code||gematriaCode(r.username);password.value="";mode.value=r.default_access;clothing.value=r.clothing_role||"";wine.value=r.wine_role||"";active.checked=r.enabled;f.scrollIntoView({block:"start"});});
+ if(!["יעקב","פרוש"].includes(r.username))action(cell,r.enabled?"הסרה / השבתה":"הפעלה מחדש",async()=>{if(!confirm(r.enabled?"להשבית את המשתמש?":"להפעיל את המשתמש?"))return;await call("save",{...r,enabled:!r.enabled});await userAdmin();});
+ }
+}
+
 async function start() {
   document.title = title;
   const {
@@ -121,6 +155,7 @@ async function start() {
   if (error || !allowed.includes(role))
     throw Error("אין לחשבון הרשאה למסך זה. יש לפנות להנהלה.");
   el("h1", title, root);
+  const sudo=await client.rpc("kupa_users_admin",{p_operation:"list"});if(!sudo.error){action(document.querySelector("header"),"ניהול משתמשים",async()=>{location.href=base+"?users=1";});if(new URLSearchParams(location.search).get("users")==="1"){await userAdmin();return;}}
   await screen(role);
 }
 const title = "ניהול נתמכים",

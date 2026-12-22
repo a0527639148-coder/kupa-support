@@ -40,6 +40,30 @@ Deno.serve(async (req) => {
     )
       return deny();
     const name = username.trim() === "אסתי" ? "אסתר" : username.trim();
+    const requestedApp = new URL(req.url).searchParams.get("app") || "office";
+    const { data: central, error: centralError } = await admin.rpc("kupa_check_central_login", {p_username:name,p_password:password,p_app:requestedApp});
+    if (centralError) return deny();
+    if (central?.managed) {
+      if (!central.ok) return deny();
+      if (central.role === "guest") return Response.json({guest:true},{headers:{"Cache-Control":"no-store",...guestCors}});
+      const email = central.login_id + "@kupa.invalid";
+      const secret = "Aa1!" + await digest("kupa-central-v1:" + central.login_id + ":" + central.auth_seed);
+      const auth = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, options);
+      let {data:{session}} = await auth.auth.signInWithPassword({email,password:secret});
+      if (!session) {
+        await admin.auth.admin.createUser({email,password:secret,email_confirm:true,user_metadata:{full_name:central.username}});
+        ({data:{session}} = await auth.auth.signInWithPassword({email,password:secret}));
+      }
+      if (!session) return deny();
+      if (central.office) {
+        const result = await auth.rpc("kupa_access");
+        if(result.error) return deny();
+      } else {
+        const result=await admin.from("kupa_activation").update({activation_code:null,activated_at:new Date().toISOString()}).eq("username",central.username);
+        if(result.error) return deny();
+      }
+      return Response.json({access_token:session.access_token,refresh_token:session.refresh_token,role:central.role},{headers:{"Cache-Control":"no-store"}});
+    }
     // Guest mode is a public demonstration only. Never issue a session or user token.
     if (name === "אורח" || name === "הרשקו") {
       const app = new URL(req.url).searchParams.get("app") || "office";
