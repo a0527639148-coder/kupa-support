@@ -6,39 +6,102 @@ const admin = createClient(
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   options,
 );
-const deny = () => Response.json({ error: "denied" }, { status: 401 });
+const deny = () =>
+  Response.json(
+    { error: "denied" },
+    { status: 401, headers: { "Cache-Control": "no-store" } },
+  );
+const encoder = new TextEncoder();
+async function digest(value: string) {
+  const bytes = await crypto.subtle.digest("SHA-256", encoder.encode(value));
+  return Array.from(new Uint8Array(bytes), (x) =>
+    x.toString(16).padStart(2, "0"),
+  ).join("");
+}
+function sameProof(left: string, right: string) {
+  if (!right || left.length !== right.length) return false;
+  let difference = 0;
+  for (let i = 0; i < left.length; i++)
+    difference |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return difference === 0;
+}
 Deno.serve(async (req) => {
+  const garmentOrigin="https://clothing-inventory-f56.pages.dev";
+  const guestCors=req.headers.get("origin")===garmentOrigin?{"Access-Control-Allow-Origin":garmentOrigin,"Vary":"Origin"}:{};
+  if(req.method==="OPTIONS"&&req.headers.get("origin")===garmentOrigin)return new Response(null,{status:204,headers:{...guestCors,"Access-Control-Allow-Methods":"POST","Access-Control-Allow-Headers":"content-type"}});
   if (req.method !== "POST") return deny();
   try {
-    const { username, password, code } = await req.json();
+    const { username, password, code, linkKey } = await req.json();
     if (
       typeof username !== "string" ||
+      username.length > 80 ||
       typeof password !== "string" ||
-      password.length < 8 ||
       password.length > 128
     )
       return deny();
+    const name = username.trim() === "אסתי" ? "אסתר" : username.trim();
+    // Guest mode is a public demonstration only. Never issue a session or user token.
+    if (name === "אורח" || name === "הרשקו") {
+      const app = new URL(req.url).searchParams.get("app") || "office";
+      const { data: guest } = await admin.from("kupa_activation")
+        .select("default_access,clothing_role,user_code")
+        .eq("username",name).single();
+      if (guest?.default_access === "guest" && !(app === "clothing" && guest.clothing_role)) {
+        if (password !== guest.user_code) return deny();
+        return Response.json({guest:true}, {headers:{"Cache-Control":"no-store",...guestCors}});
+      }
+    }
     const { data: r } = await admin
       .from("kupa_activation")
-      .select("login_id,activation_code")
-      .eq("username", username.trim() === "אסתי" ? "אסתר" : username.trim())
+      .select("login_id,activation_code,link_seed")
+      .eq("username", name)
       .single();
     if (!r) return deny();
+    let secret = password;
+    if (r.link_seed) {
+      if (
+        typeof linkKey !== "string" ||
+        !/^[a-f0-9]{64}$/.test(linkKey) ||
+        !/^\d{4}$/.test(password)
+      )
+        return deny();
+      const { data: grant } = await admin
+        .from("kupa_personal_links")
+        .select("pin_proof,enabled")
+        .eq("username", name)
+        .single();
+      if (
+        !grant?.enabled ||
+        !sameProof(
+          await digest("kupa-link-v1:" + linkKey + ":" + password),
+          grant.pin_proof,
+        )
+      )
+        return deny();
+      // A different high-entropy credential per person. The PIN is never used as an Auth password.
+      secret =
+        "Aa1!" +
+        (await digest("kupa-internal-v1:" + r.login_id + ":" + r.link_seed));
+    } else if (
+      linkKey !== undefined ||
+      password.length < 8 ||
+      (r.activation_code &&
+        (typeof code !== "string" || code.trim() !== r.activation_code))
+    )
+      return deny();
     const email = r.login_id + "@kupa.invalid";
     if (r.activation_code) {
-      if (typeof code !== "string" || code.trim() !== r.activation_code)
-        return deny();
       await admin.auth.admin.createUser({
         email,
-        password,
+        password: secret,
         email_confirm: true,
-        user_metadata: { full_name: username.trim() },
+        user_metadata: { full_name: name },
       });
     }
     const auth = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, options);
     const {
       data: { session },
-    } = await auth.auth.signInWithPassword({ email, password });
+    } = await auth.auth.signInWithPassword({ email, password: secret });
     if (!session) return deny();
     const { error } = await auth.rpc("kupa_access");
     if (error) return deny();
@@ -47,7 +110,7 @@ Deno.serve(async (req) => {
         access_token: session.access_token,
         refresh_token: session.refresh_token,
       },
-      { headers: { "cache-control": "no-store" } },
+      { headers: { "Cache-Control": "no-store" } },
     );
   } catch {
     return deny();
