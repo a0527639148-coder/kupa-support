@@ -364,9 +364,9 @@ async function screen(role) {
       });
       renderCards();
       const chooser=el("div",null,editor), q=field(chooser,"חיפוש תושב במאגר"), results=el("div",null,chooser);
-      action(chooser,"חיפוש תושב",async()=>{
-        if(!q.value.trim())throw Error("יש להזין שם או טלפון לחיפוש");
-        const list=await api("search",q.value.trim());
+      const searchResident=async(beneficiaries=false)=>{
+        if(!q.value.trim()&&!beneficiaries)throw Error("יש להזין שם או טלפון לחיפוש");
+        const list=await api(beneficiaries?"beneficiary_list":"search",q.value.trim());
         if(request!==serial)return;
         results.replaceChildren();
         for(const r of list){
@@ -377,8 +377,10 @@ async function screen(role) {
             rows.push(fromResident(r,crypto.randomUUID()));dirty=true;results.replaceChildren();redraw();
           });
         }
-        if(!list.length)el("small","לא נמצאו תושבים",results);
-      });
+        if(!list.length)el("small",beneficiaries?"לא נמצאו נתמכים משויכים":"לא נמצאו תושבים",results);
+      };
+      action(chooser,"חיפוש נתמך קבוע",()=>searchResident(true));
+      action(chooser,"חיפוש תושב",()=>searchResident(false));
       action(editor, "הוספת נתמך", () => {
         rows.push({ uid: crypto.randomUUID(), type: "P", amount: 0 });
         dirty = true;
