@@ -63,7 +63,7 @@ for (const role of ["office", "manager", "supplier"]) {
             : {
                 history: ["5787-05"],
                 read: { rows: [{ last: "בדיקה" }], rev: 1 },
-                search: [{ full: "בדיקה" }],
+                search: [{ key:"resident-1", full:"דוגמה בדיקה", first:"דוגמה",last:"בדיקה",phone:"0500000010",id:"123456782" }],
               }[args.op],
     }),
   };
@@ -84,6 +84,17 @@ for (const role of ["office", "manager", "supplier"]) {
       /בדיקה/,
     );
     if (w.document.title.includes("נתמכים")) assert.match(body, /שבט תשפ״ז/);
+    assert.match(body,/דוחות חודשיים/);
+    if(role==="office"){
+      const query=[...w.document.querySelectorAll("label")].find(l=>l.textContent==="חיפוש תושב במאגר").querySelector("input");
+      query.value="בדיקה";
+      const click=label=>[...w.document.querySelectorAll("button")].find(b=>b.textContent===label).click();
+      click("חיפוש תושב");await new Promise(r=>setTimeout(r,20));
+      click("הוספה לחודש");await new Promise(r=>setTimeout(r,20));
+      assert.ok([...w.document.querySelectorAll("input")].some(x=>x.value==="דוגמה"));
+      assert.ok([...w.document.querySelectorAll("input")].some(x=>x.value==="0500000010"));
+      assert.match(w.document.body.textContent,/דיגיטלי/);
+    }
   }
   w.close();
 }

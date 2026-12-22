@@ -1,3 +1,4 @@
+import {summarize,routeLabel,reportRows,xlsx,fromResident} from "./reports.mjs";
 import { mountBartler } from "./bartler.mjs";
 import { createClient } from "@supabase/supabase-js";
 const base = location.pathname.startsWith("/support/") ? "/support/" : "/";
@@ -235,20 +236,30 @@ async function screen(role) {
       editor = el("fieldset", null, wrap),
       receipts = el("div", null, panel);
     const rows = d.rows || [];
+    const reports = el("section", null, panel);
+    el("h3", "דוחות חודשיים", reports);
+    const reportSelect = el("select", null, reports);
+    reportSelect.setAttribute("aria-label", "בחירת דוח");
+    for (const [value,name] of [["all","כל הנתמכים"],["physical","מקבלי כרטיסים פיזיים"],["done","אישורי טעינה"],["missing","פרטים חסרים"],["cards","הזמנת כרטיסים לפי ערך"],["order","סיכום הזמנה"],...(office?[["digital","טיוטת קובץ טעינה דיגיטלית לבדיקה"]]:[])]) el("option",name,reportSelect).value=value;
+    const reportOutput = el("div", null, reports);
+    reportOutput.id="monthly-report-print";
+    const makeReport = () => {
+      if(dirty) throw Error("יש לשמור את החודש לפני הפקת דוח");
+      return reportRows(reportSelect.value,d);
+    };
+    const showReport=()=>{const [head,...data]=makeReport();reportOutput.replaceChildren();el("h4",label(k)+" · "+reportSelect.selectedOptions[0].textContent,reportOutput);const t=table(reportOutput,head);for(const line of data){const tr=t.insertRow();for(const value of line)tr.insertCell().textContent=value;}};
+    action(reports,"הצגת דוח",showReport);
+    action(reports,"הדפסה / PDF",()=>{showReport();window.print();});
+    action(reports,"Excel",()=>{const blob=new Blob([xlsx(makeReport())],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});const a=el("a");a.href=URL.createObjectURL(blob);a.download=k+"-"+reportSelect.value+".xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);});
+    if(office)el("small","קובץ הטעינה הוא טיוטת בדיקה בלבד; פורמט ברטלר טרם אומת.",reports);
     const editable = office && !d.approved;
     const grid = el("div", null, editor);
     grid.style.overflow = "auto";
     const redraw = () => {
       grid.replaceChildren();
-      summary.textContent =
-        (d.approved ? "מאושר" : "בהכנה") +
-        " · " +
-        rows.length +
-        " נתמכים · " +
-        rows
-          .reduce((a, r) => a + Number(r.amount || 0), 0)
-          .toLocaleString("he-IL") +
-        " ₪";
+      reportOutput.replaceChildren();
+      const totals=summarize(d);
+      summary.textContent=(d.approved?"מאושר":"בהכנה")+" · דיגיטלי: "+totals.digital.length+" / "+totals.digitalTotal.toLocaleString("he-IL")+" ₪ · פיזי: "+totals.physical.length+" / "+totals.physicalTotal.toLocaleString("he-IL")+" ₪ · סך שורות: "+totals.total.toLocaleString("he-IL")+" ₪ · כרטיסים: "+totals.physicalCards+" / "+totals.cardTotal.toLocaleString("he-IL")+" ₪"+(totals.cardTotal!==totals.physicalTotal?" · פער בהזמנת כרטיסים – יש לבדוק":"");
       const t = table(grid, [
         "שם משפחה",
         "שם פרטי",
@@ -269,13 +280,13 @@ async function screen(role) {
         ]) {
           const cell = row.insertCell();
           if (!editable) {
-            cell.textContent = r[key] ?? "";
+            cell.textContent = key==="type"?routeLabel(r[key]):r[key] ?? "";
             continue;
           }
           const x = el(key === "type" ? "select" : "input", null, cell);
           x.setAttribute("aria-label", key);
           if (key === "type")
-            for (const v of ["D", "P"]) el("option", v, x).value = v;
+            for (const v of ["D", "P"]) el("option", routeLabel(v), x).value = v;
           if (key === "club") {
             x.type = "checkbox";
             x.checked = r.club === "yes";
@@ -334,6 +345,40 @@ async function screen(role) {
       }
     }
     if (editable) {
+      const cardArea=el("section",null,editor);
+      el("h3","הזמנת כרטיסים פיזיים לפי ערכים",cardArea);
+      const cardList=el("div",null,cardArea);
+      const value=field(cardArea,"ערך כרטיס","", "number"), qty=field(cardArea,"כמות","", "number");
+      const renderCards=()=>{
+        cardList.replaceChildren();
+        const t=table(cardList,["ערך כרטיס","כמות","סכום",""]);
+        for(const [v,q] of Object.entries(d.cards||{})){
+          const tr=t.insertRow();for(const x of [v,q,Number(v)*Number(q)])tr.insertCell().textContent=x;
+          action(tr.insertCell(),"הסרה",()=>{if(confirm("להסיר את ערך הכרטיס מההזמנה?")){delete d.cards[v];dirty=true;renderCards();redraw();}});
+        }
+      };
+      action(cardArea,"עדכון כמות לערך",()=>{
+        const v=Number(value.value),q=Number(qty.value);
+        if(!Number.isSafeInteger(v)||v<=0||!Number.isSafeInteger(q)||q<=0)throw Error("יש להזין ערך חיובי וכמות שלמה חיובית");
+        d.cards={...(d.cards||{}),[String(v)]:q};dirty=true;renderCards();redraw();
+      });
+      renderCards();
+      const chooser=el("div",null,editor), q=field(chooser,"חיפוש תושב במאגר"), results=el("div",null,chooser);
+      action(chooser,"חיפוש תושב",async()=>{
+        if(!q.value.trim())throw Error("יש להזין שם או טלפון לחיפוש");
+        const list=await api("search",q.value.trim());
+        if(request!==serial)return;
+        results.replaceChildren();
+        for(const r of list){
+          const item=el("div",null,results);
+          el("span",[r.full||[r.first,r.last].join(" "),r.address,r.tel].filter(Boolean).join(" · "),item);
+          action(item,"הוספה לחודש",()=>{
+            if(rows.some(x=>x.resident_key===r.key)&&!confirm("התושב כבר מופיע בחודש. להוסיף שורה נוספת לבדיקה?"))return;
+            rows.push(fromResident(r,crypto.randomUUID()));dirty=true;results.replaceChildren();redraw();
+          });
+        }
+        if(!list.length)el("small","לא נמצאו תושבים",results);
+      });
       action(editor, "הוספת נתמך", () => {
         rows.push({ uid: crypto.randomUUID(), type: "P", amount: 0 });
         dirty = true;
