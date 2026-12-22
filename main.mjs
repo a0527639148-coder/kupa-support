@@ -59,6 +59,9 @@ function login() {
   const user = field(f, "שם משתמש");
   user.required = true;
   user.autocomplete = "username";
+  user.setAttribute("list","kupa-users");
+  const names=el("datalist",null,f); names.id="kupa-users";
+  for(const name of ["יעקב","שמעון","אסתר","פרוש","דוד","אורח"]) el("option",name,names).value=name;
   const password = field(f, "סיסמה אישית", "", "password");
   password.required = true;
   password.autocomplete = "current-password";
