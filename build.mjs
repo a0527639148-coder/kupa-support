@@ -30,3 +30,5 @@ copyFileSync("worker.mjs", "dist/_worker.js");
 copyFileSync("systems.html", "dist/systems.html");
 copyFileSync("maaser.html", "dist/maaser.html");
 copyFileSync("kupa-logo.webp", "dist/kupa-logo.webp");
+
+copyFileSync("maaser.js", "dist/maaser.js");
