@@ -26,3 +26,7 @@ writeFileSync(
 
 import { copyFileSync } from "node:fs";
 copyFileSync("worker.mjs", "dist/_worker.js");
+
+copyFileSync("systems.html", "dist/systems.html");
+copyFileSync("maaser.html", "dist/maaser.html");
+copyFileSync("kupa-logo.webp", "dist/kupa-logo.webp");
