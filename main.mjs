@@ -75,6 +75,18 @@ function login() {
   const code = field(details, "קוד הפעלה אישי", "", "password");
   code.autocomplete = "one-time-code";
   const b = el("button", "כניסה", f);
+  const brand = el("div", null, f);
+  brand.style.cssText = "text-align:center;margin-top:18px";
+  const brandLink = el("a", null, brand);
+  brandLink.href = "https://kupa-support.pages.dev/systems.html";
+  brandLink.style.cssText = "display:inline-block;color:#006b62;text-decoration:none";
+  const brandImg = el("img", null, brandLink);
+  brandImg.src = "/kupa-logo.webp";
+  brandImg.alt = "לוגו קופה של צדקה";
+  brandImg.width = 104;
+  brandImg.height = 104;
+  brandImg.style.cssText = "display:block;width:104px;height:104px;object-fit:contain;margin:0 auto 6px";
+  el("span", "כל מערכות הקופה", brandLink);
   f.onsubmit = (e) => {
     e.preventDefault();
     run(async () => {
